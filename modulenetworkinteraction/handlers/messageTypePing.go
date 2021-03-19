@@ -10,10 +10,10 @@ import (
 	"ISEMS-NIH_slave/savemessageapp"
 )
 
-type checkingTaskResult struct {
+/*type checkingTaskResult struct {
 	isComplete bool
 	err        error
-}
+}*/
 
 //HandlerMessageTypePing обработчик сообщений типа 'Ping'
 func HandlerMessageTypePing(
@@ -46,6 +46,14 @@ func HandlerMessageTypePing(
 		StorageFolders:  reqJSON.Info.StorageFolders,
 	})
 
+	saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+		TypeMessage: "info",
+		Description: fmt.Sprintf("setting the application settings, parameters typeAreaNetwork = '%s' and StorageFolders = '%s'", typeAreaNetwork, reqJSON.Info.TypeAreaNetwork),
+		FuncName:    fn,
+	})
+
+	fmt.Printf("fucn '%s', After Application settings:'%s'\n", fn, sma.GetApplicationSetting())
+
 	cs, err := sma.GetClientSetting(clientID)
 	if err != nil {
 		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
@@ -67,6 +75,12 @@ func HandlerMessageTypePing(
 			AppReleaseDate: appc.DateCreateApp,
 		},
 	})
+	if err != nil {
+		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+			Description: fmt.Sprintln(err),
+			FuncName:    fn,
+		})
+	}
 
 	cwtResText <- configure.MsgWsTransmission{
 		ClientID: clientID,
@@ -89,7 +103,7 @@ func checkingExecuteTaskFiltration(
 	if !ok {
 		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
 			TypeMessage: "info",
-			Description: fmt.Sprint("func 'checkingExecuteTaskFiltration', filtration task processed not found, client id not found"),
+			Description: fmt.Sprintln("func 'checkingExecuteTaskFiltration', filtration task processed not found, client id not found"),
 			FuncName:    funcName,
 		})
 
@@ -99,7 +113,7 @@ func checkingExecuteTaskFiltration(
 	if len(taskList) == 0 {
 		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
 			TypeMessage: "info",
-			Description: fmt.Sprint("func 'checkingExecuteTaskFiltration', filtration task processed not found, task list is empty"),
+			Description: fmt.Sprintln("func 'checkingExecuteTaskFiltration', filtration task processed not found, task list is empty"),
 			FuncName:    funcName,
 		})
 
