@@ -48,11 +48,15 @@ func HandlerMessageTypePing(
 
 	saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
 		TypeMessage: "info",
-		Description: fmt.Sprintf("setting the application settings, parameters typeAreaNetwork = '%s' and StorageFolders = '%s'", typeAreaNetwork, reqJSON.Info.TypeAreaNetwork),
+		Description: fmt.Sprintf("setting the application settings, parameters typeAreaNetwork = '%s' and StorageFolders = '%s'", typeAreaNetwork, reqJSON.Info.StorageFolders),
 		FuncName:    fn,
 	})
 
-	fmt.Printf("fucn '%s', After Application settings:'%s'\n", fn, sma.GetApplicationSetting())
+	saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+		TypeMessage: "info",
+		Description: fmt.Sprintf("fucn '%s', After Application settings:'%s'\n", fn, sma.GetApplicationSetting()),
+		FuncName:    fn,
+	})
 
 	cs, err := sma.GetClientSetting(clientID)
 	if err != nil {
