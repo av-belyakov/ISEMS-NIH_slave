@@ -201,6 +201,8 @@ func ProcessingFiltration(
 	//формируем шаблон фильтрации
 	patternScript := createPatternScript(info, as.TypeAreaNetwork)
 
+	fmt.Printf("Pattern filtration script: %s\n", patternScript)
+
 	//изменяем статус задачи
 	_ = sma.SetInfoTaskFiltration(clientID, taskID, map[string]interface{}{"Status": "execute"})
 
