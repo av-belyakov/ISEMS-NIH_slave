@@ -39,7 +39,7 @@ func HandlerMessageTypePing(
 
 	saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
 		TypeMessage: "info",
-		Description: fmt.Sprintf("setting the application settings, parameters typeAreaNetwork = '%s'", reqJSON.Info.TypeAreaNetwork),
+		Description: fmt.Sprintf("******** setting the application settings, parameters typeAreaNetwork = '%s'", reqJSON.Info.TypeAreaNetwork),
 		FuncName:    fn,
 	})
 
