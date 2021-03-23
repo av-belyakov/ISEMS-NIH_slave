@@ -3,7 +3,6 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
 
 	"ISEMS-NIH_slave/configure"
 	"ISEMS-NIH_slave/modulefiltrationfile"
@@ -44,10 +43,7 @@ func HandlerMessageTypePing(
 	})
 
 	typeAreaNetwork := "ip"
-	item := sort.Search(len(listTypeAreaNetwork), func(i int) bool {
-		return listTypeAreaNetwork[i] == reqJSON.Info.TypeAreaNetwork
-	})
-	if item < len(listTypeAreaNetwork) && listTypeAreaNetwork[item] == reqJSON.Info.TypeAreaNetwork {
+	if searchStringInList([]string{"ip", "pppoe", "pppoe/vlan", "vlan/pppoe"}, reqJSON.Info.TypeAreaNetwork) {
 		typeAreaNetwork = reqJSON.Info.TypeAreaNetwork
 	}
 
@@ -156,4 +152,14 @@ func checkingExecuteTaskFiltration(
 			sma.DelTaskFiltration(clientID, taskID)
 		}
 	}
+}
+
+func searchStringInList(list []string, str string) bool {
+	for item := range list {
+		if list[item] == str {
+			return true
+		}
+	}
+
+	return false
 }
