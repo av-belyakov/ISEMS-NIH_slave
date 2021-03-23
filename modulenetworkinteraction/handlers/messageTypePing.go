@@ -3,7 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
+	"sort"
 
 	"ISEMS-NIH_slave/configure"
 	"ISEMS-NIH_slave/modulefiltrationfile"
@@ -25,6 +25,7 @@ func HandlerMessageTypePing(
 	cwtResText chan<- configure.MsgWsTransmission) {
 
 	fn := "HandlerMessageTypePing"
+	listTypeAreaNetwork := []string{"ip", "pppoe", "pppoe/vlan", "vlan/pppoe"}
 
 	reqJSON := configure.MsgTypePing{}
 	if err := json.Unmarshal(*req, &reqJSON); err != nil {
@@ -37,8 +38,11 @@ func HandlerMessageTypePing(
 	}
 
 	typeAreaNetwork := "ip"
-	if strings.ToLower(reqJSON.Info.TypeAreaNetwork) == "pppoe" {
-		typeAreaNetwork = "pppoe"
+	item := sort.Search(len(listTypeAreaNetwork), func(i int) bool {
+		return listTypeAreaNetwork[i] == reqJSON.Info.TypeAreaNetwork
+	})
+	if item < len(listTypeAreaNetwork) && listTypeAreaNetwork[item] == reqJSON.Info.TypeAreaNetwork {
+		typeAreaNetwork = reqJSON.Info.TypeAreaNetwork
 	}
 
 	sma.SetApplicationSetting(configure.ApplicationSettings{

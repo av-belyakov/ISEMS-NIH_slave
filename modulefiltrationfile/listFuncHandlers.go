@@ -253,10 +253,10 @@ func createPatternScript(filtrationParameters *configure.FiltrationTasks, typeAr
 	var pAnd, patterns string
 
 	listTypeArea := map[string]string{
-		"ip":           "",
-		"pppoe":        "(pppoes && ip) && ",
-		"vlan + pppoe": "(vlan && pppoes && ip) && ",
-		"pppoe + vlan": "(pppoes && vlan && ip) && ",
+		"ip":         "",
+		"pppoe":      "(pppoes && ip) && ",
+		"vlan/pppoe": "(vlan && pppoes && ip) && ",
+		"pppoe/vlan": "(pppoes && vlan && ip) && ",
 	}
 
 	rangeFunc := func(s []string, pattern, typeElem string) string {
