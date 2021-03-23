@@ -37,6 +37,12 @@ func HandlerMessageTypePing(
 		return
 	}
 
+	saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+		TypeMessage: "info",
+		Description: fmt.Sprintf("setting the application settings, parameters typeAreaNetwork = '%s'", reqJSON.Info.TypeAreaNetwork),
+		FuncName:    fn,
+	})
+
 	typeAreaNetwork := "ip"
 	item := sort.Search(len(listTypeAreaNetwork), func(i int) bool {
 		return listTypeAreaNetwork[i] == reqJSON.Info.TypeAreaNetwork
