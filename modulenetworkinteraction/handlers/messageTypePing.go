@@ -24,7 +24,6 @@ func HandlerMessageTypePing(
 	cwtResText chan<- configure.MsgWsTransmission) {
 
 	fn := "HandlerMessageTypePing"
-	listTypeAreaNetwork := []string{"ip", "pppoe", "pppoe/vlan", "vlan/pppoe"}
 
 	reqJSON := configure.MsgTypePing{}
 	if err := json.Unmarshal(*req, &reqJSON); err != nil {
