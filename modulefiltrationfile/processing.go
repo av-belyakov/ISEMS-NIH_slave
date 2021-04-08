@@ -660,4 +660,6 @@ func filteringComplete(
 			FuncName:    fn,
 		})
 	}
+
+	fmt.Printf("func 'filteringComplete', Task status is: '%s'\n", tp)
 }
