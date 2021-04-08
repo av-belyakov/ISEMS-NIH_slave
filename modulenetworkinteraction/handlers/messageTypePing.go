@@ -42,7 +42,7 @@ func HandlerMessageTypePing(
 	})
 
 	typeAreaNetwork := "ip"
-	if searchStringInList([]string{"ip", "pppoe", "pppoe/vlan", "vlan/pppoe"}, reqJSON.Info.TypeAreaNetwork) {
+	if searchStringInList([]string{"ip", "pppoe", "vlan/pppoe"}, reqJSON.Info.TypeAreaNetwork) {
 		typeAreaNetwork = reqJSON.Info.TypeAreaNetwork
 	}
 

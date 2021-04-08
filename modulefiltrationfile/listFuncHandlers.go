@@ -246,6 +246,172 @@ func getListFilesForFiltering(sma *configure.StoreMemoryApplication, clientID, t
 	return nil
 }
 
+//createBPFPattern подготовка шаблона для фильтрации
+// Логика работы: сетевой протокол '&&' (набор IP '||' набор Network) '&&' набор портов,
+// (ANY '||' (SRC '&&' DST))
+func createBPFPattern(filtrationParameters *configure.FiltrationTasks, typeArea string) string {
+	var pAnd, patterns string
+
+	listTypeArea := map[string]string{
+		"ip":         "(vlan && ip) && ",
+		"pppoe":      "(pppoes && ip) && ",
+		"vlan/pppoe": "(vlan && pppoes && ip) && ",
+	}
+
+	rangeFunc := func(s []string, pattern, typeElem string) string {
+		countAny := len(s)
+		if countAny == 0 {
+			return ""
+		}
+
+		num := 0
+		for _, v := range s {
+			pEnd := " ||"
+			if num == countAny-1 {
+				pEnd = ")"
+			}
+
+			pattern += " " + v + pEnd
+			num++
+		}
+
+		return pattern
+	}
+
+	patternTypeProtocol := func(proto string) string {
+		if proto == "any" || proto == "" {
+			return ""
+		}
+
+		return fmt.Sprintf("%v &&", proto)
+	}
+
+	formingPatterns := func(p *configure.FiltrationControlIPorNetorPortParameters, a, s, d, typeElem string, protoIsExist bool) string {
+		var i string
+		numAny := len(p.Any)
+		numSrc := len(p.Src)
+		numDst := len(p.Dst)
+
+		if protoIsExist {
+			i = ")"
+		}
+
+		if (numAny == 0) && (numSrc == 0) && (numDst == 0) {
+			return ""
+		}
+
+		pAny := rangeFunc(p.Any, a, typeElem)
+		pSrc := rangeFunc(p.Src, s, typeElem)
+		pDst := rangeFunc(p.Dst, d, typeElem)
+
+		if (numAny > 0) && ((numSrc == 0) && (numDst == 0)) {
+			return fmt.Sprintf("%v%v", pAny, i)
+		} else if (numAny > 0) && ((numSrc > 0) || (numDst > 0)) {
+			if (numSrc == 0) && (numDst > 0) {
+				return fmt.Sprintf("(%v%v || %v)%v", pAny, i, pDst, i)
+			} else if (numSrc > 0) && (numDst == 0) {
+				return fmt.Sprintf("(%v%v || %v)%v", pAny, i, pSrc, i)
+			} else {
+				return fmt.Sprintf("(%v%v || %v%v && %v)%v", pAny, i, pSrc, i, pDst, i)
+			}
+		} else if (numAny == 0) && ((numSrc > 0) || (numDst > 0)) {
+			if (numSrc == 0) && (numDst > 0) {
+				return fmt.Sprintf("%v%v", pDst, i)
+			} else if (numSrc > 0) && (numDst == 0) {
+				return fmt.Sprintf("%v%v", pSrc, i)
+			} else {
+				return fmt.Sprintf("(%v%v && %v)%v", pSrc, i, pDst, i)
+			}
+		}
+
+		return ""
+	}
+
+	patternIPAddress := func(ip *configure.FiltrationControlIPorNetorPortParameters, pProto string) string {
+		var protoIsExist bool
+		a := "(host"
+		s := "(src"
+		d := "(dst"
+
+		if pProto != "" {
+			protoIsExist = true
+
+			a = fmt.Sprintf("(%v (host", pProto)
+			s = fmt.Sprintf("(%v (src", pProto)
+			d = fmt.Sprintf("(%v (dst", pProto)
+		}
+
+		return formingPatterns(ip, a, s, d, "ip", protoIsExist)
+	}
+
+	patternPort := func(port *configure.FiltrationControlIPorNetorPortParameters) string {
+		return formingPatterns(port, "(port", "(src port", "(dst port", "port", false)
+	}
+
+	patternNetwork := func(network *configure.FiltrationControlIPorNetorPortParameters, pProto string) string {
+		//приводим значение сетей к валидным сетевым маскам
+		forEachFunc := func(list []string) []string {
+			newList := make([]string, 0, len(list))
+
+			for _, v := range list {
+				t := strings.Split(v, "/")
+
+				mask, _ := strconv.Atoi(t[1])
+
+				ipv4Addr := net.ParseIP(t[0])
+				ipv4Mask := net.CIDRMask(mask, 32)
+
+				newList = append(newList, fmt.Sprintf("%v/%v", ipv4Addr.Mask(ipv4Mask).String(), t[1]))
+			}
+
+			return newList
+		}
+
+		var protoIsExist bool
+		a := "(net"
+		s := "(src net"
+		d := "(dst net"
+
+		if pProto != "" {
+			protoIsExist = true
+
+			a = fmt.Sprintf("(%v (net", pProto)
+			s = fmt.Sprintf("(%v (src net", pProto)
+			d = fmt.Sprintf("(%v (dst net", pProto)
+		}
+
+		return formingPatterns(&configure.FiltrationControlIPorNetorPortParameters{
+			Any: forEachFunc(network.Any),
+			Src: forEachFunc(network.Src),
+			Dst: forEachFunc(network.Dst),
+		}, a, s, d, "network", protoIsExist)
+	}
+
+	//формируем шаблон для фильтрации по протоколам сетевого уровня
+	pProto := patternTypeProtocol(filtrationParameters.Protocol)
+
+	//формируем шаблон для фильтрации по ip адресам
+	pIP := patternIPAddress(&filtrationParameters.Filters.IP, pProto)
+
+	//формируем шаблон для фильтрации по сетевым портам
+	pPort := patternPort(&filtrationParameters.Filters.Port)
+
+	//формируем шаблон для фильтрации по сетям
+	pNetwork := patternNetwork(&filtrationParameters.Filters.Network, pProto)
+
+	if len(pPort) > 0 && (len(pIP) > 0 || len(pNetwork) > 0) {
+		pAnd = " && "
+	}
+
+	if len(pIP) > 0 && len(pNetwork) > 0 {
+		patterns = fmt.Sprintf(" (%v || %v)%v%v", pIP, pNetwork, pAnd, pPort)
+	} else {
+		patterns = fmt.Sprintf("%v%v%v%v", pIP, pNetwork, pAnd, pPort)
+	}
+
+	return fmt.Sprintf("%v || (%v%v)", patterns, listTypeArea[typeArea], patterns)
+}
+
 //createPatternScript подготовка шаблона для фильтрации
 // Логика работы: сетевой протокол '&&' (набор IP '||' набор Network) '&&' набор портов,
 // (ANY '||' (SRC '&&' DST))
@@ -258,6 +424,12 @@ func createPatternScript(filtrationParameters *configure.FiltrationTasks, typeAr
 		"vlan/pppoe": "(vlan && pppoes && ip) && ",
 		"pppoe/vlan": "(pppoes && vlan && ip) && ",
 	}
+
+	/*listTypeArea := map[string]string{
+		"vlan": "(vlan && ip) && ",
+		"pppoe":      "(pppoes && ip) && ",
+		"vlan/pppoe": "(vlan && pppoes && ip) && ",
+	}*/
 
 	rangeFunc := func(s []string, pattern, typeElem string) string {
 		countAny := len(s)
