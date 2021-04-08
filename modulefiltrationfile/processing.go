@@ -217,6 +217,8 @@ func ProcessingFiltration(
 
 	done := make(chan chanDone, len(info.ListFiles))
 
+	fmt.Printf("fun '%s', List directory: '%v'\n", fn, info.ListFiles)
+
 	for dirName := range info.ListFiles {
 		if len(info.ListFiles[dirName]) == 0 {
 			continue
