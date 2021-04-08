@@ -317,7 +317,14 @@ func performingFilter(
 	saveMessageApp *savemessageapp.PathDirLocationLogFiles,
 	chanStop <-chan struct{}) {
 
-	fn := "executeFiltration"
+	fn := "performingFilter"
+
+	/* ===--- This is temporary ---=== */
+	saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+		TypeMessage: "info",
+		Description: fmt.Sprintf("START filtration for directory: %s\n", dirName),
+		FuncName:    fn,
+	})
 
 DONE:
 	for _, file := range ft.ListFiles[dirName] {
