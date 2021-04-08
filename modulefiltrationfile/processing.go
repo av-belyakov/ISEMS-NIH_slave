@@ -231,6 +231,8 @@ func ProcessingFiltration(
 			})
 		}
 
+		fmt.Printf("fun '%s', START filtering Dir: '%s'\n", fn, dirName)
+
 		//запуск фильтрации для каждой директории
 		go performingFilter(done, info, sma, np, dirName, bpfPattern, saveMessageApp, newChanStop)
 
@@ -257,53 +259,6 @@ type networkTrafficFileSettingsType struct {
 	fileNameIn  string
 	filePathOut string
 	fileNameOut string
-}
-
-//networkTrafficFilter выполняет непосредственную фильтрация каждого файла
-func networkTrafficFilter(ntfs networkTrafficFileSettingsType, pattern string) error {
-	var (
-		handle *pcap.Handle
-		wf     *os.File
-		nwf    *pcapgo.Writer
-		err    error
-	)
-
-	handle, err = pcap.OpenOffline(path.Join(ntfs.filePathIn, ntfs.fileNameIn))
-	if err != nil {
-		return err
-	}
-	defer handle.Close()
-
-	err = handle.SetBPFFilter(pattern)
-	if err != nil {
-		return err
-	}
-
-	wf, err = os.OpenFile(path.Join(ntfs.filePathOut, ntfs.fileNameOut), os.O_RDWR|os.O_CREATE|os.O_APPEND, 0666)
-	if err != nil {
-		return err
-	}
-	defer wf.Close()
-
-	nwf = pcapgo.NewWriter(wf)
-	if err := nwf.WriteFileHeader(1600, layers.LinkTypeEthernet); err != nil {
-		return err
-	}
-
-	packetSource := gopacket.NewPacketSource(handle, handle.LinkType())
-	for packet := range packetSource.Packets() {
-		if err := nwf.WritePacket(gopacket.CaptureInfo{
-			Timestamp:      packet.Metadata().Timestamp,
-			CaptureLength:  packet.Metadata().CaptureLength,
-			Length:         packet.Metadata().Length,
-			InterfaceIndex: packet.Metadata().InterfaceIndex,
-			AncillaryData:  packet.Metadata().AncillaryData,
-		}, packet.Data()); err != nil {
-			break
-		}
-	}
-
-	return err
 }
 
 //performingFilter обеспечивает контроль за ходом выполнения фильтрации
@@ -439,6 +394,53 @@ DONE:
 			}
 		}
 	}
+}
+
+//networkTrafficFilter выполняет непосредственную фильтрация каждого файла
+func networkTrafficFilter(ntfs networkTrafficFileSettingsType, pattern string) error {
+	var (
+		handle *pcap.Handle
+		wf     *os.File
+		nwf    *pcapgo.Writer
+		err    error
+	)
+
+	handle, err = pcap.OpenOffline(path.Join(ntfs.filePathIn, ntfs.fileNameIn))
+	if err != nil {
+		return err
+	}
+	defer handle.Close()
+
+	err = handle.SetBPFFilter(pattern)
+	if err != nil {
+		return err
+	}
+
+	wf, err = os.OpenFile(path.Join(ntfs.filePathOut, ntfs.fileNameOut), os.O_RDWR|os.O_CREATE|os.O_APPEND, 0666)
+	if err != nil {
+		return err
+	}
+	defer wf.Close()
+
+	nwf = pcapgo.NewWriter(wf)
+	if err := nwf.WriteFileHeader(1600, layers.LinkTypeEthernet); err != nil {
+		return err
+	}
+
+	packetSource := gopacket.NewPacketSource(handle, handle.LinkType())
+	for packet := range packetSource.Packets() {
+		if err := nwf.WritePacket(gopacket.CaptureInfo{
+			Timestamp:      packet.Metadata().Timestamp,
+			CaptureLength:  packet.Metadata().CaptureLength,
+			Length:         packet.Metadata().Length,
+			InterfaceIndex: packet.Metadata().InterfaceIndex,
+			AncillaryData:  packet.Metadata().AncillaryData,
+		}, packet.Data()); err != nil {
+			break
+		}
+	}
+
+	return err
 }
 
 //выполнение фильтрации
