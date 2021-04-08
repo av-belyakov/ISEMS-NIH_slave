@@ -384,6 +384,9 @@ DONE:
 
 			resJSON, err := json.Marshal(msgRes)
 			if err != nil {
+
+				fmt.Printf("func '%s', ERROR: '%v'\n", fn, err)
+
 				saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
 					Description: fmt.Sprint(err),
 					FuncName:    fn,
@@ -392,6 +395,8 @@ DONE:
 				break DONE
 			}
 
+			fmt.Printf("func '%s', send JSON message ---->\n", fn)
+
 			//сообщение о ходе процесса фильтрации
 			np.ChanRes <- configure.MsgWsTransmission{
 				ClientID: np.ClientID,
@@ -399,6 +404,8 @@ DONE:
 			}
 		}
 	}
+
+	fmt.Printf("func '%s', ======= END ======\n", fn)
 }
 
 //networkTrafficFilter выполняет непосредственную фильтрация каждого файла
