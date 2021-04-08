@@ -380,6 +380,8 @@ DONE:
 				}
 			}
 
+			fmt.Printf("func '%s', send JSON message: '%v' to client\n", fn, msgRes)
+
 			resJSON, err := json.Marshal(msgRes)
 			if err != nil {
 				saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
@@ -389,8 +391,6 @@ DONE:
 
 				break DONE
 			}
-
-			fmt.Printf("func '%s', send JSON message: '%v' to client\n", fn, resJSON)
 
 			//сообщение о ходе процесса фильтрации
 			np.ChanRes <- configure.MsgWsTransmission{
