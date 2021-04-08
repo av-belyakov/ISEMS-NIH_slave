@@ -15,6 +15,11 @@ import (
 	"ISEMS-NIH_slave/common"
 	"ISEMS-NIH_slave/configure"
 	"ISEMS-NIH_slave/savemessageapp"
+
+	"github.com/google/gopacket"
+	"github.com/google/gopacket/layers"
+	"github.com/google/gopacket/pcap"
+	"github.com/google/gopacket/pcapgo"
 )
 
 //ChanDone содержит информацию о завершенной задаче
@@ -199,11 +204,13 @@ func ProcessingFiltration(
 	as := sma.GetApplicationSetting()
 
 	//формируем шаблон фильтрации
-	patternScript := createPatternScript(info, as.TypeAreaNetwork)
+	//patternScript := createPatternScript(info, as.TypeAreaNetwork)
+	bpfPattern := createBPFPattern(info, as.TypeAreaNetwork)
 
 	/* ===--- This is temporary ---=== */
 	saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
-		Description: fmt.Sprintf("Pattern filtration script: %s\n", patternScript),
+		TypeMessage: "info",
+		Description: fmt.Sprintf("Pattern filtration script: %s\n", bpfPattern),
 		FuncName:    fn,
 	})
 
@@ -227,7 +234,9 @@ func ProcessingFiltration(
 		}
 
 		//запуск фильтрации для каждой директории
-		go executeFiltration(done, info, sma, np, dirName, patternScript, saveMessageApp, newChanStop)
+		go performingFilter(done, info, sma, np, dirName, bpfPattern, saveMessageApp, newChanStop)
+
+		//go executeFiltration(done, info, sma, np, dirName, bpfPattern, saveMessageApp, newChanStop)
 	}
 
 	saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
@@ -238,6 +247,193 @@ func ProcessingFiltration(
 
 	//обработка информации о завершении фильтрации для каждой директории
 	filteringComplete(sma, np, saveMessageApp, done)
+}
+
+//networkTrafficFileSettingsType
+// filePathIn - директория в которой находится файл подлежащий декодированию
+// fileNameIn - имя файла подлежащего декодированию
+// filePathOut - директория в которою сохраняются результаты декодированию
+// fileNameOut - имя файла в который сохраняются результаты дикодирования
+type networkTrafficFileSettingsType struct {
+	filePathIn  string
+	fileNameIn  string
+	filePathOut string
+	fileNameOut string
+}
+
+//networkTrafficFilter выполняет непосредственную фильтрация каждого файла
+func networkTrafficFilter(ntfs networkTrafficFileSettingsType, pattern string) error {
+	var (
+		handle *pcap.Handle
+		wf     *os.File
+		nwf    *pcapgo.Writer
+		err    error
+	)
+
+	handle, err = pcap.OpenOffline(path.Join(ntfs.filePathIn, ntfs.fileNameIn))
+	if err != nil {
+		return err
+	}
+	defer handle.Close()
+
+	err = handle.SetBPFFilter(pattern)
+	if err != nil {
+		return err
+	}
+
+	wf, err = os.OpenFile(path.Join(ntfs.filePathOut, ntfs.fileNameOut), os.O_RDWR|os.O_CREATE|os.O_APPEND, 0666)
+	if err != nil {
+		return err
+	}
+	defer wf.Close()
+
+	nwf = pcapgo.NewWriter(wf)
+	if err := nwf.WriteFileHeader(1600, layers.LinkTypeEthernet); err != nil {
+		return err
+	}
+
+	packetSource := gopacket.NewPacketSource(handle, handle.LinkType())
+	for packet := range packetSource.Packets() {
+		if err := nwf.WritePacket(gopacket.CaptureInfo{
+			Timestamp:      packet.Metadata().Timestamp,
+			CaptureLength:  packet.Metadata().CaptureLength,
+			Length:         packet.Metadata().Length,
+			InterfaceIndex: packet.Metadata().InterfaceIndex,
+			AncillaryData:  packet.Metadata().AncillaryData,
+		}, packet.Data()); err != nil {
+			break
+		}
+	}
+
+	return err
+}
+
+//performingFilter обеспечивает контроль за ходом выполнения фильтрации
+func performingFilter(
+	done chan<- chanDone,
+	ft *configure.FiltrationTasks,
+	sma *configure.StoreMemoryApplication,
+	np common.NotifyParameters,
+	dirName string,
+	bpfPattern string,
+	saveMessageApp *savemessageapp.PathDirLocationLogFiles,
+	chanStop <-chan struct{}) {
+
+	fn := "executeFiltration"
+
+DONE:
+	for _, file := range ft.ListFiles[dirName] {
+		select {
+		//выполнится если в канал придет запрос на останов фильтрации
+		case <-chanStop:
+			break DONE
+
+		default:
+			var successfulFiltering bool
+
+			if err := networkTrafficFilter(networkTrafficFileSettingsType{
+				filePathIn:  dirName,
+				fileNameIn:  file,
+				filePathOut: ft.FileStorageDirectory,
+				fileNameOut: file,
+			}, bpfPattern); err != nil {
+				//если ошибка увеличиваем количество обработанных с ошибкой файлов
+				if _, err := sma.IncrementNumNotFoundIndexFiles(np.ClientID, np.TaskID); err != nil {
+					saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+						Description: fmt.Sprint(err),
+						FuncName:    fn,
+					})
+				}
+			}
+
+			//увеличиваем кол-во обработанных файлов
+			if _, err := sma.IncrementNumProcessedFiles(np.ClientID, np.TaskID); err != nil {
+				saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+					Description: fmt.Sprintf("%v\t%v, file: %v", err, dirName, file),
+					FuncName:    fn,
+				})
+			}
+
+			pathToFile := path.Join(ft.FileStorageDirectory, file)
+
+			fileSize, fileHex, err := getFileParameters(pathToFile)
+			if err != nil {
+				saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+					Description: fmt.Sprint(err),
+					FuncName:    fn,
+				})
+			}
+
+			//если файл имеет размер больше 24 байта прибавляем его к найденным и складываем общий размер найденных файлов
+			if fileSize > int64(24) {
+				successfulFiltering = true
+
+				if _, err := sma.IncrementNumFoundFiles(np.ClientID, np.TaskID, fileSize); err != nil {
+					saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+						Description: fmt.Sprint(err),
+						FuncName:    fn,
+					})
+				}
+			} else {
+				if err := os.Remove(pathToFile); err != nil {
+					saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+						Description: fmt.Sprint(err),
+						FuncName:    fn,
+					})
+				}
+			}
+
+			taskInfo, err := sma.GetInfoTaskFiltration(np.ClientID, np.TaskID)
+			if err != nil {
+				saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+					Description: fmt.Sprint(err),
+					FuncName:    fn,
+				})
+
+				break DONE
+			}
+
+			msgRes := configure.MsgTypeFiltration{
+				MsgType: "filtration",
+				Info: configure.DetailInfoMsgFiltration{
+					TaskID:                          np.TaskID,
+					TaskStatus:                      "execute",
+					NumberFilesMeetFilterParameters: taskInfo.NumberFilesMeetFilterParameters,
+					NumberProcessedFiles:            taskInfo.NumberProcessedFiles,
+					NumberFilesFoundResultFiltering: taskInfo.NumberFilesFoundResultFiltering,
+					NumberDirectoryFiltartion:       len(taskInfo.ListFiles),
+					NumberErrorProcessedFiles:       taskInfo.NumberErrorProcessedFiles,
+					SizeFilesMeetFilterParameters:   taskInfo.SizeFilesMeetFilterParameters,
+					SizeFilesFoundResultFiltering:   taskInfo.SizeFilesFoundResultFiltering,
+					PathStorageSource:               taskInfo.FileStorageDirectory,
+					FoundFilesInformation:           map[string]*configure.InputFilesInformation{},
+				},
+			}
+
+			if successfulFiltering {
+				msgRes.Info.FoundFilesInformation[file] = &configure.InputFilesInformation{
+					Size: fileSize,
+					Hex:  fileHex,
+				}
+			}
+
+			resJSON, err := json.Marshal(msgRes)
+			if err != nil {
+				saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+					Description: fmt.Sprint(err),
+					FuncName:    fn,
+				})
+
+				break DONE
+			}
+
+			//сообщение о ходе процесса фильтрации
+			np.ChanRes <- configure.MsgWsTransmission{
+				ClientID: np.ClientID,
+				Data:     &resJSON,
+			}
+		}
+	}
 }
 
 //выполнение фильтрации
