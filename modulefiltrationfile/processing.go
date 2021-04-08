@@ -643,6 +643,8 @@ func filteringComplete(
 	for dirComplete < num {
 		responseDone = <-done
 
+		fmt.Printf("func 'filteringComplete', dir complete --- %d ---||||\n", dirComplete)
+
 		if np.TaskID == responseDone.TaskID {
 			dirComplete++
 		}
