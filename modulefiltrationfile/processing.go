@@ -8,9 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
-	"strings"
 
 	"ISEMS-NIH_slave/common"
 	"ISEMS-NIH_slave/configure"
@@ -437,7 +435,7 @@ DONE:
 }
 
 //выполнение фильтрации
-func executeFiltration(
+/*func executeFiltration(
 	done chan<- chanDone,
 	ft *configure.FiltrationTasks,
 	sma *configure.StoreMemoryApplication,
@@ -590,7 +588,7 @@ DONE:
 
 	sendInChan.TypeProcessing = ti.Status
 	done <- sendInChan
-}
+}*/
 
 //завершение выполнения фильтрации
 func filteringComplete(
