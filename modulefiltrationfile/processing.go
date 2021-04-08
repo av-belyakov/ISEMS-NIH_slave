@@ -405,6 +405,27 @@ DONE:
 		}
 	}
 
+	sendInChan := chanDone{
+		ClientID:       np.ClientID,
+		TaskID:         np.TaskID,
+		DirectoryName:  dirName,
+		TypeProcessing: "complete",
+	}
+
+	ti, err := sma.GetInfoTaskFiltration(np.ClientID, np.TaskID)
+	if err != nil {
+		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+			Description: fmt.Sprint(err),
+			FuncName:    fn,
+		})
+		done <- sendInChan
+
+		return
+	}
+
+	sendInChan.TypeProcessing = ti.Status
+	done <- sendInChan
+
 	fmt.Printf("func '%s', ======= END ======\n", fn)
 }
 
