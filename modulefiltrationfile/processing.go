@@ -390,6 +390,8 @@ DONE:
 				break DONE
 			}
 
+			fmt.Printf("func '%s', send JSON message: '%v' to client\n", fn, resJSON)
+
 			//сообщение о ходе процесса фильтрации
 			np.ChanRes <- configure.MsgWsTransmission{
 				ClientID: np.ClientID,
