@@ -217,8 +217,6 @@ func ProcessingFiltration(
 
 	done := make(chan chanDone, len(info.ListFiles))
 
-	fmt.Printf("fun '%s', List directory: '%v'\n", fn, info.ListFiles)
-
 	for dirName := range info.ListFiles {
 		if len(info.ListFiles[dirName]) == 0 {
 			continue
@@ -232,8 +230,6 @@ func ProcessingFiltration(
 				FuncName:    fn,
 			})
 		}
-
-		fmt.Printf("fun '%s', START filtering Dir: '%s'\n", fn, dirName)
 
 		//запуск фильтрации для каждой директории
 		go performingFilter(done, info, sma, np, dirName, bpfPattern, saveMessageApp, newChanStop)
@@ -299,6 +295,9 @@ DONE:
 				filePathOut: ft.FileStorageDirectory,
 				fileNameOut: file,
 			}, bpfPattern); err != nil {
+
+				fmt.Printf("func '%v', ERROR: '%v'\n", fn, err)
+
 				//если ошибка увеличиваем количество обработанных с ошибкой файлов
 				if _, err := sma.IncrementNumNotFoundIndexFiles(np.ClientID, np.TaskID); err != nil {
 					saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
@@ -307,6 +306,8 @@ DONE:
 					})
 				}
 			}
+
+			fmt.Printf("func '%v', filtering file '%s' is complete\n", fn, file)
 
 			//увеличиваем кол-во обработанных файлов
 			if _, err := sma.IncrementNumProcessedFiles(np.ClientID, np.TaskID); err != nil {
@@ -407,6 +408,8 @@ func networkTrafficFilter(ntfs networkTrafficFileSettingsType, pattern string) e
 		err    error
 	)
 
+	fmt.Println("func 'networkTrafficFilter', START...")
+
 	handle, err = pcap.OpenOffline(path.Join(ntfs.filePathIn, ntfs.fileNameIn))
 	if err != nil {
 		return err
@@ -441,6 +444,8 @@ func networkTrafficFilter(ntfs networkTrafficFileSettingsType, pattern string) e
 			break
 		}
 	}
+
+	fmt.Println("func 'networkTrafficFilter', END...")
 
 	return err
 }
