@@ -19,8 +19,6 @@ func HandlerMessageTypeTelemetry(
 
 	fn := "HandlerMessageTypeTelemetry"
 
-	fmt.Printf("func '%v', START...\n", fn)
-
 	mttrJSON := configure.MsgTypeTelemetryRequest{}
 	if err := json.Unmarshal(*req, &mttrJSON); err != nil {
 		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
@@ -30,8 +28,6 @@ func HandlerMessageTypeTelemetry(
 
 		return
 	}
-
-	fmt.Printf("received reguest '%v'\n", mttrJSON)
 
 	if mttrJSON.Info.Command == "give me telemetry" {
 		chanSysInfo := make(chan telemetry.SysInfo)

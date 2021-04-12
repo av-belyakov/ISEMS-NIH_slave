@@ -36,8 +36,6 @@ func RouteWssConnect(
 			})
 		}
 
-		//fmt.Printf("func 'RouteWssConnect', received messge '%v'\n", mtJSON)
-
 		switch mtJSON.MsgType {
 		case "ping":
 			go handlers.HandlerMessageTypePing(sma, msg.Data, msg.ClientID, appc, saveMessageApp, cwtResText)

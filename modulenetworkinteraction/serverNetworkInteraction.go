@@ -170,9 +170,6 @@ func (sws serverWebsocketSetting) ServerWss(w http.ResponseWriter, req *http.Req
 
 		_, message, err := c.ReadMessage()
 		if err != nil {
-
-			fmt.Printf("func11 '%v', err: '%v'\n", fn, err)
-
 			sws.SaveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
 				Description: fmt.Sprint(err),
 				FuncName:    fn,

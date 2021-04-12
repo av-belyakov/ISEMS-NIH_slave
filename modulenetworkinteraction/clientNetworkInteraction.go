@@ -22,8 +22,6 @@ import (
 func (cs clientSetting) redirectPolicyFunc(req *http.Request, rl []*http.Request) error {
 	fn := "redirectPolicyFunc"
 
-	fmt.Println("func 'redirectPolicyFunc', START...")
-
 	go func() {
 		header := http.Header{}
 		header.Add("Content-Type", "text/plain;charset=utf-8")

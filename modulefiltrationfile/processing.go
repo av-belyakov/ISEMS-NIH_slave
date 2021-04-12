@@ -205,13 +205,6 @@ func ProcessingFiltration(
 	//patternScript := createPatternScript(info, as.TypeAreaNetwork)
 	bpfPattern := createBPFPattern(info, as.TypeAreaNetwork)
 
-	/* ===--- This is temporary ---=== */
-	saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
-		TypeMessage: "info",
-		Description: fmt.Sprintf("Pattern filtration script: %s\n", bpfPattern),
-		FuncName:    fn,
-	})
-
 	//изменяем статус задачи
 	_ = sma.SetInfoTaskFiltration(clientID, taskID, map[string]interface{}{"Status": "execute"})
 
@@ -233,7 +226,6 @@ func ProcessingFiltration(
 
 		//запуск фильтрации для каждой директории
 		go performingFilter(done, info, sma, np, dirName, bpfPattern, saveMessageApp, newChanStop)
-
 		//go executeFiltration(done, info, sma, np, dirName, bpfPattern, saveMessageApp, newChanStop)
 	}
 
@@ -272,13 +264,6 @@ func performingFilter(
 
 	fn := "performingFilter"
 
-	/* ===--- This is temporary ---=== */
-	saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
-		TypeMessage: "info",
-		Description: fmt.Sprintf("START filtration for directory: %s\n", dirName),
-		FuncName:    fn,
-	})
-
 DONE:
 	for _, file := range ft.ListFiles[dirName] {
 		select {
@@ -295,9 +280,6 @@ DONE:
 				filePathOut: ft.FileStorageDirectory,
 				fileNameOut: file,
 			}, bpfPattern); err != nil {
-
-				fmt.Printf("func '%v', ERROR: '%v'\n", fn, err)
-
 				//если ошибка увеличиваем количество обработанных с ошибкой файлов
 				if _, err := sma.IncrementNumNotFoundIndexFiles(np.ClientID, np.TaskID); err != nil {
 					saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
@@ -306,8 +288,6 @@ DONE:
 					})
 				}
 			}
-
-			fmt.Printf("func '%v', filtering file '%s' is complete\n", fn, file)
 
 			//увеличиваем кол-во обработанных файлов
 			if _, err := sma.IncrementNumProcessedFiles(np.ClientID, np.TaskID); err != nil {
@@ -380,13 +360,8 @@ DONE:
 				}
 			}
 
-			fmt.Printf("func '%s', send JSON message: '%v' to client\n", fn, msgRes)
-
 			resJSON, err := json.Marshal(msgRes)
 			if err != nil {
-
-				fmt.Printf("func '%s', ERROR: '%v'\n", fn, err)
-
 				saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
 					Description: fmt.Sprint(err),
 					FuncName:    fn,
@@ -394,8 +369,6 @@ DONE:
 
 				break DONE
 			}
-
-			fmt.Printf("func '%s', send JSON message ---->\n", fn)
 
 			//сообщение о ходе процесса фильтрации
 			np.ChanRes <- configure.MsgWsTransmission{
@@ -425,8 +398,6 @@ DONE:
 
 	sendInChan.TypeProcessing = ti.Status
 	done <- sendInChan
-
-	fmt.Printf("func '%s', ======= END ======\n", fn)
 }
 
 //networkTrafficFilter выполняет непосредственную фильтрация каждого файла
@@ -437,8 +408,6 @@ func networkTrafficFilter(ntfs networkTrafficFileSettingsType, pattern string) e
 		nwf    *pcapgo.Writer
 		err    error
 	)
-
-	fmt.Println("func 'networkTrafficFilter', START...")
 
 	handle, err = pcap.OpenOffline(path.Join(ntfs.filePathIn, ntfs.fileNameIn))
 	if err != nil {
@@ -475,12 +444,63 @@ func networkTrafficFilter(ntfs networkTrafficFileSettingsType, pattern string) e
 		}
 	}
 
-	fmt.Println("func 'networkTrafficFilter', END...")
-
 	return err
 }
 
-//выполнение фильтрации
+//завершение выполнения фильтрации
+func filteringComplete(
+	sma *configure.StoreMemoryApplication,
+	np common.NotifyParameters,
+	saveMessageApp *savemessageapp.PathDirLocationLogFiles,
+	done chan chanDone) {
+
+	defer close(done)
+
+	var dirComplete int
+	var responseDone chanDone
+	fn := "filteringComplete"
+
+	taskInfo, err := sma.GetInfoTaskFiltration(np.ClientID, np.TaskID)
+	if err != nil {
+		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+			Description: fmt.Sprint(err),
+			FuncName:    fn,
+		})
+
+		return
+	}
+
+	num := len(taskInfo.ListFiles)
+
+	for dirComplete < num {
+		responseDone = <-done
+		if np.TaskID == responseDone.TaskID {
+			dirComplete++
+		}
+	}
+
+	tp := responseDone.TypeProcessing
+	if tp == "execute" {
+		tp = "complete"
+	}
+
+	if err := sma.SetInfoTaskFiltration(np.ClientID, np.TaskID, map[string]interface{}{"Status": tp}); err != nil {
+		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+			Description: fmt.Sprint(err),
+			FuncName:    fn,
+		})
+	}
+
+	//отправляем сообщение о завершении фильтрации и передаем СПИСОК ВСЕХ найденных в результате фильтрации файлов
+	if err := SendMessageFiltrationComplete(np.ChanRes, sma, np.ClientID, np.TaskID); err != nil {
+		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
+			Description: fmt.Sprint(err),
+			FuncName:    fn,
+		})
+	}
+}
+
+//выполнение фильтрации (фильтрация с помощью tcpdump)
 /*func executeFiltration(
 	done chan<- chanDone,
 	ft *configure.FiltrationTasks,
@@ -635,61 +655,3 @@ DONE:
 	sendInChan.TypeProcessing = ti.Status
 	done <- sendInChan
 }*/
-
-//завершение выполнения фильтрации
-func filteringComplete(
-	sma *configure.StoreMemoryApplication,
-	np common.NotifyParameters,
-	saveMessageApp *savemessageapp.PathDirLocationLogFiles,
-	done chan chanDone) {
-
-	defer close(done)
-
-	var dirComplete int
-	var responseDone chanDone
-	fn := "filteringComplete"
-
-	taskInfo, err := sma.GetInfoTaskFiltration(np.ClientID, np.TaskID)
-	if err != nil {
-		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
-			Description: fmt.Sprint(err),
-			FuncName:    fn,
-		})
-
-		return
-	}
-
-	num := len(taskInfo.ListFiles)
-
-	for dirComplete < num {
-		responseDone = <-done
-
-		fmt.Printf("func 'filteringComplete', dir complete --- %d ---||||\n", dirComplete)
-
-		if np.TaskID == responseDone.TaskID {
-			dirComplete++
-		}
-	}
-
-	tp := responseDone.TypeProcessing
-	if tp == "execute" {
-		tp = "complete"
-	}
-
-	if err := sma.SetInfoTaskFiltration(np.ClientID, np.TaskID, map[string]interface{}{"Status": tp}); err != nil {
-		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
-			Description: fmt.Sprint(err),
-			FuncName:    fn,
-		})
-	}
-
-	//отправляем сообщение о завершении фильтрации и передаем СПИСОК ВСЕХ найденных в результате фильтрации файлов
-	if err := SendMessageFiltrationComplete(np.ChanRes, sma, np.ClientID, np.TaskID); err != nil {
-		saveMessageApp.LogMessage(savemessageapp.TypeLogMessage{
-			Description: fmt.Sprint(err),
-			FuncName:    fn,
-		})
-	}
-
-	fmt.Printf("func 'filteringComplete', Task status is: '%s'\n", tp)
-}
